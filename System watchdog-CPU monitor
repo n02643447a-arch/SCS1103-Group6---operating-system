@@ -1,0 +1,19 @@
+For testing
+
+import psutil
+import time
+
+print("Watchdog started... Monitoring.")
+
+while True:
+    for proc in psutil.process_iter(['pid', 'name']):
+        try:
+            cpu = proc.cpu_percent(interval=0.1)
+            mem = proc.memory_percent()
+            if cpu is not None and cpu > 80:
+                print(f"WARNING: {proc.info['name']} (PID {proc.info['pid']}) CPU {cpu:.1f}% MEM {mem:.1f}%")
+                with open("alerts.txt", "a") as f:
+                    f.write(f"WARNING: {proc.info['name']} CPU {cpu:.1f}% MEM {mem:.1f}%\n")
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            continue
+    time.sleep(1)
