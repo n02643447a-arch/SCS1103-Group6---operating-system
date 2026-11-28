@@ -1,127 +1,70 @@
-import psutil
-import csv
-import time
-import datetime
 
-# Monitoring settings
-CPU_THRESHOLD = 80.0
-MEMORY_THRESHOLD = 80.0
+# watchdog.py - The Watchdog System
+
+import psutil
+import time
+import csv
+from datetime import datetime
+
+CPU_THRESHOLD = 80
+MEMORY_THRESHOLD = 80
 VIOLATIONS_NEEDED = 3
-SAMPLE_INTERVAL = 2
 
 violation_counts = {}
-
 CSV_FILE = "watchdog_results.csv"
 
-# Create CSV file and headings if it does not exist
-try:
-    with open(CSV_FILE, "x", newline="") as file:
-        writer = csv.writer(file)
-        writer.writerow([
-            "Date_Time",
-            "PID",
-            "Process_Name",
-            "Status",
-            "CPU_Percent",
-            "Memory_Percent",
-            "Violation_Count",
-            "Warning_Issued"
-        ])
-except FileExistsError:
-    pass
+print("Watchdog System Started...")
 
-print("================================")
-print("   WATCHDOG SYSTEM STARTED")
-print("================================")
-
-print("CPU Threshold:", CPU_THRESHOLD, "%")
-print("Memory Threshold:", MEMORY_THRESHOLD, "%")
-print("Required Violations:", VIOLATIONS_NEEDED)
-print("Sampling Interval:", SAMPLE_INTERVAL, "seconds")
-
-# Prepare CPU measurements
-for process in psutil.process_iter():
+# Prepare CPU readings
+for p in psutil.process_iter():
     try:
-        process.cpu_percent(interval=None)
+        p.cpu_percent(None)
     except (psutil.NoSuchProcess, psutil.AccessDenied):
-        continue
-
-print("\nMonitoring processes. Press CTRL+C to stop.")
+        pass
 
 try:
     while True:
-
-        for process in psutil.process_iter(
-            ['pid', 'name', 'status']
-        ):
+        for p in psutil.process_iter(['pid', 'name']):
             try:
-                pid = process.info['pid']
-                name = process.info['name']
-                status = process.info['status']
+                pid = p.info['pid']
+                name = p.info['name']
 
-                cpu = process.cpu_percent(interval=None)
-                memory = process.memory_percent()
+                # Ignore System Idle Process
+                if pid == 0 or name == "System Idle Process":
+                    continue
 
-                now = datetime.datetime.now().strftime(
-                    "%Y-%m-%d %H:%M:%S"
-                )
+                cpu = p.cpu_percent(None)
+                memory = p.memory_percent()
 
-                warning = "No"
-
-                # Check CPU and memory thresholds
                 if cpu > CPU_THRESHOLD or memory > MEMORY_THRESHOLD:
+                    violation_counts[pid] = violation_counts.get(pid, 0) + 1
 
-                    violation_counts[pid] = (
-                        violation_counts.get(pid, 0) + 1
-                    )
+                    print(f"{name}: Violation {violation_counts[pid]}")
 
-                    count = violation_counts[pid]
+                    if violation_counts[pid] >= VIOLATIONS_NEEDED:
+                        print(f"WARNING! High usage: {name}")
 
-                    print(
-                        "VIOLATION", count,
-                        "| PID:", pid,
-                        "| Name:", name,
-                        "| CPU:", round(cpu, 2),
-                        "| Memory:", round(memory, 2)
-                    )
+                        with open(CSV_FILE, "a", newline="") as f:
+                            writer = csv.writer(f)
 
-                    # Issue warning after 3 violations
-                    if count >= VIOLATIONS_NEEDED:
+                            if f.tell() == 0:
+                                writer.writerow(
+                                    ["Time", "PID", "Name", "CPU", "Memory"]
+                                )
 
-                        warning = "YES - WARNING ISSUED"
-
-                        print(
-                            "WARNING! Process",
-                            name,
-                            "has exceeded the threshold 3 times!"
-                        )
+                            writer.writerow([
+                                datetime.now(), pid, name, cpu, memory
+                            ])
 
                         violation_counts[pid] = 0
 
                 else:
                     violation_counts[pid] = 0
 
-                # Save process information
-                with open(CSV_FILE, "a", newline="") as file:
-                    writer = csv.writer(file)
-
-                    writer.writerow([
-                        now,
-                        pid,
-                        name,
-                        status,
-                        round(cpu, 2),
-                        round(memory, 2),
-                        violation_counts.get(pid, 0),
-                        warning
-                    ])
-
             except (psutil.NoSuchProcess, psutil.AccessDenied):
-                continue
+                pass
 
-        print("\nScan complete. Waiting 2 seconds...\n")
-
-        time.sleep(SAMPLE_INTERVAL)
+        time.sleep(2)
 
 except KeyboardInterrupt:
-    print("\nWatchdog System stopped by user.")
+    print("Watchdog stopped.")
