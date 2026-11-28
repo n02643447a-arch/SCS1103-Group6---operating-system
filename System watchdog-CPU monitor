@@ -1,5 +1,3 @@
-For testing
-
 import psutil
 import time
 
@@ -14,6 +12,6 @@ while True:
                 print(f"WARNING: {proc.info['name']} (PID {proc.info['pid']}) CPU {cpu:.1f}% MEM {mem:.1f}%")
                 with open("alerts.txt", "a") as f:
                     f.write(f"WARNING: {proc.info['name']} CPU {cpu:.1f}% MEM {mem:.1f}%\n")
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+        except (psutil.NoSuchProcess,psutil.AccessDenied,psutil.ZombieProcess):
             continue
     time.sleep(1)
